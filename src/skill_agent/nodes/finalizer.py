@@ -70,11 +70,15 @@ def compose_answer(plan: RoutePlan, results: dict[int, StepResult], lang: str) -
 
 
 def finalizer_node(state: AgentState) -> dict:
-    """Write `final_answer`: a clarification, or the composed skill outputs."""
+    """Write `final_answer`: a clarification, a service error, or the skill outputs."""
     plan = state["plan"]
+    guard = state["guard"]
     lang = ui_language(plan.reply_language)
-    if state["guard"].action is GuardAction.CLARIFY:
+    if guard.action is GuardAction.CLARIFY:
         answer = clarification_message(plan, lang)
+    elif guard.action is GuardAction.ABORT:
+        error = guard.flags[0] if guard.flags else "unknown error"
+        answer = f"⚠️ {t('service_unavailable', lang, error=error)}"
     else:
         answer = compose_answer(plan, state.get("results", {}), lang)
     logger.info("finalizer: answer of %d characters (ui language %s)", len(answer), lang)

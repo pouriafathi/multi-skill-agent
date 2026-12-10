@@ -32,6 +32,7 @@ NEXT_NODE = {
     GuardAction.ESCALATE: "escalate",
     GuardAction.DISPATCH: "dispatcher",
     GuardAction.CLARIFY: "finalizer",
+    GuardAction.ABORT: "finalizer",
 }
 
 
@@ -84,6 +85,15 @@ def plan_guard_node(state: AgentState) -> dict:
     attempts = state["route_attempts"]
     latest = attempts[-1]
     escalated = state.get("escalated", False)
+
+    if latest.provider_error:
+        # Rate limit, bad key or no connection: another model would fail the same way,
+        # and every failed call still counts against the free quota.
+        logger.warning("plan_guard: provider unavailable, stopping (%s)", latest.error)
+        report = GuardReport(
+            action=GuardAction.ABORT, flags=[latest.error or "provider error"], plan_source="none"
+        )
+        return {"plan": fallback_plan(pre), "guard": report}
 
     if not escalated:
         flags = (

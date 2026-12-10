@@ -102,3 +102,13 @@ def test_finalizer_node_uses_the_reply_language_for_clarifications():
     state = {"plan": plan, "guard": GuardReport(action=GuardAction.CLARIFY), "results": {}}
 
     assert "ترجمه کنم" in finalizer_node(state)["final_answer"]
+
+
+def test_abort_explains_that_the_provider_is_unavailable():
+    plan = make_plan(("general_chat", None), reply_language="English")
+    guard = GuardReport(action=GuardAction.ABORT, flags=["429 rate limit"])
+
+    answer = finalizer_node({"plan": plan, "guard": guard})["final_answer"]
+
+    assert "couldn't reach the language model service" in answer
+    assert "429 rate limit" in answer

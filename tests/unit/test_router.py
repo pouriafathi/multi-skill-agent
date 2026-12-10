@@ -107,3 +107,12 @@ class TestRouterNode:
 
         assert attempt.plan is None
         assert attempt.error.startswith("model call failed: ConnectionError")
+
+
+def test_rate_limit_is_flagged_as_a_provider_error():
+    error = RuntimeError("Error code: 429 - Rate limit exceeded")
+    node = RouterNode(RoleModel(fake(error)), stage="router")
+
+    attempt = node(state_for("hello"))["route_attempts"][0]
+
+    assert attempt.provider_error

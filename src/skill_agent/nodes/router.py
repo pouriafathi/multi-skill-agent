@@ -15,7 +15,7 @@ import time
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from pydantic import ValidationError
 
-from skill_agent.llm import CallRecorder, RoleModel, ms_since, short_error
+from skill_agent.llm import CallRecorder, RoleModel, is_provider_error, ms_since, short_error
 from skill_agent.prompts import ROUTER_VERSIONS, load_prompt, load_router_examples, render
 from skill_agent.schemas import PreprocessResult, RouteAttempt, RoutePlan
 from skill_agent.state import AgentState
@@ -121,12 +121,13 @@ class RouterNode:
     def route(self, messages: list[BaseMessage], recorder: CallRecorder) -> RouteAttempt:
         """Call the model, validate its JSON and optionally repair it once."""
         started = time.perf_counter()
-        raw, error = "", "no reply"
+        raw, error, provider_error = "", "no reply", False
         for attempt_number in range(self.repair_attempts + 1):
             try:
                 raw = message_text(recorder.invoke(self.model.runnable(), messages))
             except Exception as exc:  # the backup model was already tried by the runnable
                 error = f"model call failed: {short_error(exc)}"
+                provider_error = is_provider_error(exc)
                 break
             try:
                 plan = parse_plan(raw)
@@ -152,4 +153,5 @@ class RouterNode:
             error=error,
             raw_output=raw[:2000],
             latency_ms=ms_since(started),
+            provider_error=provider_error,
         )
