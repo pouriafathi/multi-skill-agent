@@ -29,3 +29,25 @@ EXAMPLES: tuple[tuple[str, str], ...] = (
     ("Clarification", "Can you summarize this for me?"),
     ("Out of scope", "Book me a flight to Istanbul for next Friday."),
 )
+
+# Recorded by `skill-agent screenshots`: (file name, caption, prompt). About 9 API calls.
+SCREENSHOT_EXAMPLES: tuple[tuple[str, str, str], ...] = (
+    (
+        "chain-persian",
+        "Persian request, two chained skills: summarize, then translate the summary",
+        "این متن را خلاصه کن و بعد خلاصه را به انگلیسی ترجمه کن: شهرداری تهران اعلام کرد که "
+        "از ماه آینده ده خط اتوبوس برقی جدید راه‌اندازی می‌شود. هدف این طرح کاهش آلودگی هوا و "
+        "ترافیک در مرکز شهر است و قیمت بلیت تغییری نمی‌کند.",
+    ),
+    (
+        "parallel-english",
+        "Two independent skills in parallel",
+        "What's 15% of 2,400, and who wrote the Shahnameh?",
+    ),
+    (
+        "calculator-persian",
+        "Calculator tool with Persian digits",
+        "جذر ۱۴۴ به اضافهٔ ۲ به توان ۵ چند می‌شود؟",
+    ),
+    ("clarification", "Missing input: the agent asks for it", "Can you summarize this for me?"),
+)

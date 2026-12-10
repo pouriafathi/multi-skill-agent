@@ -31,8 +31,8 @@ def calculator_agent(settings, monkeypatch):
 
     def build(_settings):
         roles = make_roles(
-            router=fake(*[plan_json(step("calculator")) for _ in range(3)], name="router-m"),
-            calculator=fake(*[tool_call("6*7") for _ in range(3)], name="skill-m"),
+            router=fake(*[plan_json(step("calculator")) for _ in range(5)], name="router-m"),
+            calculator=fake(*[tool_call("6*7") for _ in range(5)], name="skill-m"),
         )
         return build_graph(roles)
 
@@ -155,3 +155,55 @@ def test_eval_rejects_unknown_prompt_versions(settings):
     result = runner.invoke(cli.app, ["eval", "--prompt-version", "v7"])
 
     assert result.exit_code != 0
+
+
+def test_ask_can_save_an_svg_screenshot(calculator_agent, tmp_path):
+    svg = tmp_path / "shots" / "calc.svg"
+
+    result = runner.invoke(cli.app, ["ask", "--save-svg", str(svg), "What is 6 times 7?"])
+
+    assert result.exit_code == 0, result.output
+    content = svg.read_text(encoding="utf-8")
+    assert content.startswith("<svg") and "Answer" in content and "skill-agent" in content
+    assert not cli.console.record  # recording does not leak into later commands
+
+
+def test_screenshots_command_records_every_sample_and_updates_readme(
+    settings, tmp_path, monkeypatch
+):
+    roles = make_roles(
+        router=fake(*[plan_json(step("general_chat"))] * 4),
+        general_chat=fake(*["Here you go."] * 4),
+    )
+    monkeypatch.setattr(cli, "build_agent", lambda _settings: build_graph(roles))
+    (tmp_path / "README.md").write_text(
+        "<!-- SCREENSHOTS:START -->\nplaceholder\n<!-- SCREENSHOTS:END -->\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(cli.app, ["screenshots", "--delay", "0", "--update-readme"])
+
+    assert result.exit_code == 0, result.output
+    shots = sorted(path.name for path in (tmp_path / "docs" / "screenshots").glob("*.svg"))
+    assert shots == sorted(f"{name}.svg" for name, _, _ in cli.SCREENSHOT_EXAMPLES)
+    readme = (tmp_path / "README.md").read_text(encoding="utf-8")
+    assert "placeholder" not in readme
+    assert (
+        "![Calculator tool with Persian digits](docs/screenshots/calculator-persian.svg)" in readme
+    )
+
+
+def test_screenshots_do_not_reach_the_readme_when_a_run_fails(settings, tmp_path, monkeypatch):
+    (tmp_path / "README.md").write_text(
+        "<!-- SCREENSHOTS:START -->\nplaceholder\n<!-- SCREENSHOTS:END -->\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    failing = [RuntimeError("Error code: 429 - Rate limit exceeded")] * 4
+    monkeypatch.setattr(
+        cli, "build_agent", lambda _s: build_graph(make_roles(router=fake(*failing)))
+    )
+
+    result = runner.invoke(cli.app, ["screenshots", "--delay", "0", "--update-readme"])
+
+    assert "README not updated" in result.output
+    assert "placeholder" in (tmp_path / "README.md").read_text(encoding="utf-8")
