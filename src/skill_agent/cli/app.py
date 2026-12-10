@@ -20,6 +20,7 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel
 from rich.console import Console
 from rich.panel import Panel
+from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
@@ -34,9 +35,13 @@ from skill_agent.cli.render import (
 )
 from skill_agent.cli.theme import ERROR_STYLE, MUTED_STYLE, WARNING_STYLE
 from skill_agent.config import MissingApiKeyError, Settings, get_settings
+from skill_agent.evaluation.dataset import describe_expected, describe_plan, load_dataset
+from skill_agent.evaluation.report import render_report, update_readme
+from skill_agent.evaluation.runner import CaseResult, EvalRun, run_evaluation
 from skill_agent.graph import build_graph
 from skill_agent.llm import ModelRoles
 from skill_agent.logging_config import configure_logging
+from skill_agent.prompts import ROUTER_VERSIONS
 
 logger = logging.getLogger(__name__)
 console = Console()
@@ -68,9 +73,18 @@ RtlFlag = Annotated[
 ]
 
 
+DEFAULT_DATASET = Path("eval/dataset.json")
+DEFAULT_REPORT = Path("eval/REPORT.md")
+
+
 def build_agent(settings: Settings) -> CompiledStateGraph:
     """Create the agent graph with OpenRouter models (patched in tests)."""
     return build_graph(ModelRoles.from_settings(settings))
+
+
+def build_models(settings: Settings) -> ModelRoles:
+    """Models for the evaluation (patched in tests)."""
+    return ModelRoles.from_settings(settings)
 
 
 @dataclass
@@ -311,6 +325,115 @@ def examples() -> None:
 def graph() -> None:
     """Print the agent's LangGraph diagram as Mermaid (paste it into mermaid.live)."""
     _print_graph()
+
+
+def _print_case_result(result: CaseResult) -> None:
+    line = Text.assemble(
+        "✅ " if result.exact_match else "❌ ",
+        (f"{result.case.id:<30}", "bold"),
+        (" expected ", MUTED_STYLE),
+        describe_expected(result.case),
+        (" · got ", MUTED_STYLE),
+        describe_plan(result.plan) if result.plan else (f"error: {result.error}", ERROR_STYLE),
+        (f"  {result.latency_ms / 1000:.1f} s", MUTED_STYLE),
+    )
+    if result.escalated:
+        line.append("  ⏫ escalated", style=WARNING_STYLE)
+    console.print(line)
+
+
+def _print_eval_summary(runs: list[EvalRun]) -> None:
+    table = Table(title="Skill-detection accuracy", title_justify="left")
+    for column in ("Configuration", "Exact plan match", "Skill-set match", "Escalated", "Calls"):
+        table.add_column(column)
+    for run in runs:
+        table.add_row(
+            run.label,
+            str(run.exact),
+            str(run.skills),
+            str(sum(result.escalated for result in run.results)),
+            str(sum(result.llm_calls for result in run.results)),
+        )
+    console.print(table)
+    for run in runs:
+        if run.stopped_early:
+            console.print(
+                Text(f"⚠ {run.label}: stopped early, {run.stopped_early}", style=WARNING_STYLE)
+            )
+
+
+@app.command("eval")
+def evaluate(
+    prompt_version: Annotated[
+        str, typer.Option("--prompt-version", "-p", help="Router prompt: v1 (first) or v2 (final).")
+    ] = "v2",
+    compare: Annotated[
+        bool, typer.Option("--compare", help="Run v1 and v2 back to back (twice the calls).")
+    ] = False,
+    escalation: Annotated[
+        bool,
+        typer.Option("--escalation/--no-escalation", help="Include the guard's escalation step."),
+    ] = True,
+    delay: Annotated[
+        float,
+        typer.Option("--delay", min=0, help="Seconds between prompts (free tier rate limit)."),
+    ] = 4.0,
+    limit: Annotated[
+        int | None, typer.Option("--limit", min=1, help="Only run the first N prompts.")
+    ] = None,
+    dataset: Annotated[
+        Path, typer.Option("--dataset", exists=True, dir_okay=False, help="Labelled prompts.")
+    ] = DEFAULT_DATASET,
+    report: Annotated[
+        Path, typer.Option("--report", help="Where to write the Markdown report.")
+    ] = DEFAULT_REPORT,
+    update_readme_block: Annotated[
+        bool, typer.Option("--update-readme", help="Copy the summary table into README.md.")
+    ] = False,
+    verbose: VerboseFlag = False,
+) -> None:
+    """Measure skill-detection accuracy on the labelled prompts (routing only, no skills)."""
+    versions = list(ROUTER_VERSIONS) if compare else [prompt_version]
+    if any(version not in ROUTER_VERSIONS for version in versions):
+        raise typer.BadParameter(f"choose one of {', '.join(ROUTER_VERSIONS)}")
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_file, console=verbose)
+    try:
+        models = build_models(settings)
+    except MissingApiKeyError as error:
+        console.print(Panel(str(error), title="Missing API key", border_style=ERROR_STYLE))
+        raise typer.Exit(code=1) from error
+
+    cases = load_dataset(dataset)[:limit]
+    console.print(
+        Text(
+            f"{len(cases)} prompts × {len(versions)} configuration(s); each prompt uses 1-3 "
+            f"API calls. Pausing {delay:g} s between prompts for the free-tier rate limit.",
+            style=MUTED_STYLE,
+        )
+    )
+    runs = []
+    for version in versions:
+        console.print(Rule(f"router prompt {version}", style="grey35"))
+        runs.append(
+            run_evaluation(
+                models,
+                cases,
+                prompt_version=version,
+                escalation=escalation,
+                delay_s=delay,
+                on_result=_print_case_result,
+            )
+        )
+
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(render_report(runs, dataset, len(cases)), encoding="utf-8")
+    _print_eval_summary(runs)
+    console.print(Text(f"Report written to {report}", style="green"))
+    if update_readme_block:
+        updated = update_readme(Path("README.md"), runs, report)
+        message = "README.md updated." if updated else "No EVAL-RESULTS markers in README.md."
+        console.print(Text(message, style="green" if updated else WARNING_STYLE))
 
 
 def main() -> None:
