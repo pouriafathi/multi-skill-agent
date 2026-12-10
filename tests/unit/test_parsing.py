@@ -61,6 +61,8 @@ class TestCleanModelOutput:
 
 
 def test_message_text_handles_content_blocks():
-    message = AIMessage(content=[{"type": "text", "text": "Hello "}, {"type": "text", "text": "world"}])
+    message = AIMessage(
+        content=[{"type": "text", "text": "Hello "}, {"type": "text", "text": "world"}]
+    )
 
     assert message_text(message) == "Hello world"
