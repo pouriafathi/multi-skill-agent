@@ -86,6 +86,16 @@
     }
   },
   {
+    "input": "لطفاً این متن رو برام به انگلیسی ترجمه کن.",
+    "output": {
+      "reasoning": "The user asks for a translation into English but did not include the text.",
+      "steps": [{"skill": "translator", "instruction": "Translate the user's text into English", "depends_on": null, "target_language": "English"}],
+      "missing_input": "text",
+      "reply_language": "Persian",
+      "confidence": 0.9
+    }
+  },
+  {
     "input": "Which translation app do you recommend for Persian?",
     "output": {
       "reasoning": "A question about translation apps, not a request to translate anything.",
