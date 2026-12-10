@@ -15,8 +15,10 @@ _SETTINGS_ENV_VARS = (
 
 
 @pytest.fixture(autouse=True)
-def _isolate_settings_env(monkeypatch):
+def _isolate_settings_env(request, monkeypatch):
     """Tests must not depend on the developer's real key or model overrides."""
+    if request.node.get_closest_marker("live"):
+        return  # live smoke tests need the real configuration
     for name in _SETTINGS_ENV_VARS:
         monkeypatch.delenv(name, raising=False)
 
