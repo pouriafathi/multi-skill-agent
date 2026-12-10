@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 from skill_agent.evaluation.dataset import describe_expected, describe_plan
 from skill_agent.evaluation.runner import EvalRun
+from skill_agent.readme_blocks import markers, replace_block
 
-README_START = "<!-- EVAL-RESULTS:START -->"
-README_END = "<!-- EVAL-RESULTS:END -->"
+README_BLOCK = "EVAL-RESULTS"
+README_START, README_END = markers(README_BLOCK)
 CATEGORIES = ("clear", "multi", "ambiguous", "edge", "no_match")
 LANGUAGES = ("fa", "en", "mixed")
 
@@ -109,20 +109,13 @@ def render_report(runs: list[EvalRun], dataset: Path, total_cases: int) -> str:
 
 def update_readme(readme: Path, runs: list[EvalRun], report_path: Path) -> bool:
     """Replace the README block between the EVAL-RESULTS markers; False if none found."""
-    text = readme.read_text(encoding="utf-8")
-    pattern = re.compile(f"{re.escape(README_START)}.*?{re.escape(README_END)}", re.DOTALL)
-    if not pattern.search(text):
-        return False
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    block = "\n".join(
+    body = "\n".join(
         [
-            README_START,
             *summary_table(runs),
             "",
             f"Measured on {generated}; per-case results in "
             f"[{report_path.as_posix()}]({report_path.as_posix()}).",
-            README_END,
         ]
     )
-    readme.write_text(pattern.sub(lambda _: block, text, count=1), encoding="utf-8")
-    return True
+    return replace_block(readme, README_BLOCK, body)
