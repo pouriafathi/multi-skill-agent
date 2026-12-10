@@ -237,6 +237,9 @@ class RouteAttempt(BaseModel):
     raw_output: str = ""
     repaired: bool = False  # the JSON needed one repair round
     latency_ms: int = 0
+    # The provider refused the call (rate limit, bad key, no connection): every model
+    # behind the same API key would fail too, so there is no point in escalating.
+    provider_error: bool = False
 
 
 class GuardAction(str, Enum):
@@ -245,6 +248,7 @@ class GuardAction(str, Enum):
     DISPATCH = "dispatch"
     ESCALATE = "escalate"
     CLARIFY = "clarify"
+    ABORT = "abort"  # the model provider is unavailable; stop without more calls
 
     def __str__(self) -> str:
         return self.value

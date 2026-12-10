@@ -16,8 +16,15 @@ def make_plan(*skills: str, confidence: float = 0.9, **fields) -> RoutePlan:
     return RoutePlan.model_validate({"steps": steps, "confidence": confidence, **fields})
 
 
-def attempt(plan: RoutePlan | None, stage: str = "router", error: str | None = None):
-    return RouteAttempt(stage=stage, model="m", plan=plan, error=error)
+def attempt(
+    plan: RoutePlan | None,
+    stage: str = "router",
+    error: str | None = None,
+    provider_error: bool = False,
+):
+    return RouteAttempt(
+        stage=stage, model="m", plan=plan, error=error, provider_error=provider_error
+    )
 
 
 def run_guard(text: str, *attempts: RouteAttempt, escalated: bool = False) -> dict:
@@ -126,3 +133,15 @@ class TestDecisions:
 
         assert state["guard"].action is GuardAction.CLARIFY
         assert route_after_guard(state) == "finalizer"
+
+
+def test_provider_error_stops_without_escalating():
+    state = run_guard(
+        "hello",
+        attempt(None, error="model call failed: 429 rate limit", provider_error=True),
+    )
+
+    assert state["guard"].action is GuardAction.ABORT
+    assert "429" in state["guard"].flags[0]
+    assert state["plan"].reply_language == "English"  # the finalizer needs a language
+    assert route_after_guard(state) == "finalizer"

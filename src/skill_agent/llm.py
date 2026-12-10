@@ -134,6 +134,30 @@ def _rejects_system_prompt(error: Exception) -> bool:
     )
 
 
+_PROVIDER_ERROR_MARKERS = (
+    "429",
+    "rate limit",
+    "401",
+    "403",
+    "unauthorized",
+    "authentication",
+    "402",
+    "insufficient credits",
+    "connection error",
+    "apiconnectionerror",
+)
+
+
+def is_provider_error(error: BaseException | str) -> bool:
+    """True for errors that affect every model behind the same API key.
+
+    Rate limits, rejected keys, missing credits and lost connections are not fixed by
+    trying another model, so the graph stops instead of spending more of the quota.
+    """
+    text = (error if isinstance(error, str) else f"{type(error).__name__} {error}").lower()
+    return any(marker in text for marker in _PROVIDER_ERROR_MARKERS)
+
+
 def short_error(error: BaseException, limit: int = 200) -> str:
     """One-line error description that is safe to show in the trace."""
     message = " ".join(str(error).split())

@@ -34,6 +34,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "dropped": "I can run at most two skills per request, so I skipped: {skills}.",
         "nothing": "Sorry, I couldn't produce an answer for that request.",
         "assumed_target": "No target language was given, so I translated into {language}.",
+        "service_unavailable": (
+            "I couldn't reach the language model service, so I stopped without using more "
+            "of your quota. Please try again later. ({error})"
+        ),
     },
     "fa": {
         "heading.summarizer": "خلاصه",
@@ -59,6 +63,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "dropped": "در هر درخواست حداکثر دو مهارت اجرا می‌شود؛ این موارد اجرا نشد: {skills}.",
         "nothing": "متأسفم، نتوانستم برای این درخواست پاسخی تولید کنم.",
         "assumed_target": "زبان مقصد مشخص نشده بود، بنابراین به {language} ترجمه کردم.",
+        "service_unavailable": (
+            "به سرویس مدل زبانی دسترسی نداشتم، بنابراین بدون مصرف بیشتر سهمیه متوقف شدم. "
+            "لطفاً بعداً دوباره امتحان کنید. ({error})"
+        ),
     },
 }
 

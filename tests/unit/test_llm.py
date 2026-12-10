@@ -5,7 +5,13 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from fakes import fake
 from skill_agent.config import MissingApiKeyError, Settings
-from skill_agent.llm import CallRecorder, ModelRoles, RoleModel, merge_system_into_user
+from skill_agent.llm import (
+    CallRecorder,
+    ModelRoles,
+    RoleModel,
+    is_provider_error,
+    merge_system_into_user,
+)
 
 
 def test_from_settings_builds_every_role_with_backup():
@@ -80,3 +86,18 @@ def test_merge_system_into_user_keeps_conversation_order():
     )
 
     assert [m.content for m in merged] == ["S\n\n---\n\nfirst", "second"]
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        ("Error code: 429 - Rate limit exceeded: free-models-per-day", True),
+        ("Error code: 401 - No auth credentials found", True),
+        ("Error code: 402 - Insufficient credits", True),
+        ("APIConnectionError: Connection error.", True),
+        ("Error code: 400 - invalid tool schema", False),
+        ("ValueError: no JSON object found", False),
+    ],
+)
+def test_is_provider_error(error, expected):
+    assert is_provider_error(error) is expected

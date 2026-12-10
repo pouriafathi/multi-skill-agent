@@ -148,6 +148,16 @@ def test_failed_step_skips_the_step_that_depends_on_it():
     assert "translator step was skipped" in state["final_answer"]
 
 
+def test_rate_limit_stops_the_run_after_one_call():
+    roles = make_roles(router=fake(RuntimeError("Error code: 429 - Rate limit exceeded")))
+
+    state = run_agent(roles, "سلام")
+
+    assert state["guard"].action is GuardAction.ABORT
+    assert len(state["llm_calls"]) == 1  # no escalation, no skill call
+    assert "سرویس مدل زبانی" in state["final_answer"]
+
+
 def test_backup_model_answers_when_the_primary_fails():
     roles = make_roles(general_chat=fake("Hi there!"))
     roles = roles.__class__(
