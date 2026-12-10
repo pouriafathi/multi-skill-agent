@@ -46,7 +46,11 @@ tool call), the answer, and a summary of the flow, LLM calls and models used.
 ### Screenshots
 
 <!-- SCREENSHOTS:START -->
-_Not recorded yet: run `skill-agent screenshots --update-readme` with your key (about 9 free requests)._
+![Trace of a Persian request with two chained skills](docs/screenshots/trace-layout-preview.png)
+
+_Trace layout for a Persian request with two chained skills (summarize, then translate the
+summary). The replies marked `[scripted reply]` come from the test suite's scripted models,
+not from Gemma. `skill-agent screenshots --update-readme` replaces this with real runs._
 <!-- SCREENSHOTS:END -->
 
 ## Architecture
