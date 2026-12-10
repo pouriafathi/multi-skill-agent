@@ -15,7 +15,6 @@ htmlcov/
 # Local secrets and runtime output
 .env
 logs/
-eval/results/
 
 # OS / editors
 .DS_Store

@@ -1,6 +1,8 @@
 """Integration tests for the Typer CLI, with the graph built from scripted models."""
 
 import json
+import shutil
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -124,3 +126,32 @@ def test_running_without_a_command_starts_the_chat(calculator_agent):
 
     assert result.exit_code == 0
     assert "Each message is handled on its own" in result.output
+
+
+def test_eval_command_writes_report_and_updates_readme(settings, tmp_path, monkeypatch):
+    dataset = tmp_path / "eval" / "dataset.json"
+    dataset.parent.mkdir()
+    shutil.copy(Path(__file__).parents[2] / "eval" / "dataset.json", dataset)
+    (tmp_path / "README.md").write_text(
+        "<!-- EVAL-RESULTS:START -->\n<!-- EVAL-RESULTS:END -->\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        cli,
+        "build_models",
+        lambda _settings: make_roles(router=fake(*[plan_json(step("summarizer"))] * 2)),
+    )
+
+    result = runner.invoke(cli.app, ["eval", "--limit", "2", "--delay", "0", "--update-readme"])
+
+    assert result.exit_code == 0, result.output
+    assert "en-summarize" in result.output and "Skill-detection accuracy" in result.output
+    report = (tmp_path / "eval" / "REPORT.md").read_text(encoding="utf-8")
+    assert "2/2 (100%)" in report  # both shipped cases are summarizer prompts
+    assert "2/2 (100%)" in (tmp_path / "README.md").read_text(encoding="utf-8")
+
+
+def test_eval_rejects_unknown_prompt_versions(settings):
+    result = runner.invoke(cli.app, ["eval", "--prompt-version", "v7"])
+
+    assert result.exit_code != 0
