@@ -25,7 +25,8 @@ the project folder, where `.env` and `eval/` live.
 | `skill-agent examples` | Sample prompts for every flow, in English and Persian |
 | `skill-agent graph` | The compiled LangGraph as Mermaid |
 | `skill-agent eval [--compare]` | Skill-detection accuracy on `eval/dataset.json` (see [Evaluation](#evaluation)) |
-| `pytest` | 272 unit and integration tests, no network needed (`pytest -m live` for real API smoke tests) |
+| `skill-agent screenshots` | Records real runs of four sample prompts as SVG screenshots in `docs/screenshots/` (`ask --save-svg file.svg` does it for one request) |
+| `pytest` | 275 unit and integration tests, no network needed (`pytest -m live` for real API smoke tests) |
 
 Options: `--verbose` prints debug logs (always written to `logs/agent.log`); `--rtl-fix`
 reorders Persian for terminals without right-to-left support (`pip install -e ".[rtl]"`).
@@ -41,6 +42,12 @@ The trace shows, as each node finishes: preprocessing (detected language, fixes 
 the router's plan (skills, instructions, inputs, confidence, model, latency), the plan
 guard's decision, each wave of skills with their inputs and outputs (and the calculator's
 tool call), the answer, and a summary of the flow, LLM calls and models used.
+
+### Screenshots
+
+<!-- SCREENSHOTS:START -->
+_Not recorded yet: run `skill-agent screenshots --update-readme` with your key (about 9 free requests)._
+<!-- SCREENSHOTS:END -->
 
 ## Architecture
 
@@ -190,7 +197,7 @@ _Not measured yet: run `skill-agent eval --compare --update-readme` with your ke
 
 ## Testing
 
-`pytest` runs 272 tests in a few seconds without network, using a scripted fake chat
+`pytest` runs 275 tests in a few seconds without network, using a scripted fake chat
 model: unit tests for every module and node (normalization, JSON parsing, the safe
 evaluator including attack inputs, schema validation, guard decisions, dispatcher waves,
 finalizer composition, each skill's prompt, checks and retries) and integration tests of

@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import logging
+import shlex
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -26,7 +28,7 @@ from rich.text import Text
 
 from skill_agent import __version__
 from skill_agent.cli.banner import BANNER_COLORS, banner_lines
-from skill_agent.cli.examples import EXAMPLES
+from skill_agent.cli.examples import EXAMPLES, SCREENSHOT_EXAMPLES
 from skill_agent.cli.render import (
     DisplayFn,
     RtlFixUnavailableError,
@@ -42,6 +44,7 @@ from skill_agent.graph import build_graph
 from skill_agent.llm import ModelRoles
 from skill_agent.logging_config import configure_logging
 from skill_agent.prompts import ROUTER_VERSIONS
+from skill_agent.readme_blocks import replace_block
 
 logger = logging.getLogger(__name__)
 console = Console()
@@ -75,6 +78,8 @@ RtlFlag = Annotated[
 
 DEFAULT_DATASET = Path("eval/dataset.json")
 DEFAULT_REPORT = Path("eval/REPORT.md")
+DEFAULT_SCREENSHOT_DIR = Path("docs/screenshots")
+SCREENSHOT_WIDTH = 100  # terminal columns, so every screenshot has the same size
 
 
 def build_agent(settings: Settings) -> CompiledStateGraph:
@@ -223,6 +228,19 @@ def _state_to_json(state: dict[str, Any]) -> str:
     return json.dumps(convert(state), ensure_ascii=False, indent=2)
 
 
+def _print_command(prompt: str) -> None:
+    """Echo the command being run, so a recorded screenshot shows what was typed."""
+    console.print(
+        Text.assemble(("❯ ", "bold green"), ("skill-agent ask ", "bold"), shlex.quote(prompt))
+    )
+
+
+def _save_svg(path: Path, title: str) -> None:
+    """Write everything recorded since recording started as an SVG 'screenshot'."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    console.save_svg(str(path), title=title)
+
+
 # --- Commands ------------------------------------------------------------------------------
 
 
@@ -290,6 +308,10 @@ def ask(
     ] = False,
     verbose: VerboseFlag = False,
     rtl_fix: RtlFlag = False,
+    save_svg: Annotated[
+        Path | None,
+        typer.Option("--save-svg", help="Also save the terminal output as an SVG screenshot."),
+    ] = None,
 ) -> None:
     """Run one request and exit. Text can also come from --file or a pipe."""
     text = " ".join(prompt or [])
@@ -311,7 +333,18 @@ def ask(
         state = session.graph.invoke({"user_input": text})
         print(_state_to_json(state))
         return
-    if _run_safely(session, text) is None:
+    console.record = save_svg is not None
+    try:
+        if save_svg:
+            _print_command(text)
+        result = _run_safely(session, text)
+        if save_svg:
+            _save_svg(save_svg, title="skill-agent ask")
+    finally:
+        console.record = False
+    if save_svg:
+        console.print(Text(f"Screenshot saved to {save_svg}", style=MUTED_STYLE))
+    if result is None:
         raise typer.Exit(code=1)
 
 
@@ -434,6 +467,58 @@ def evaluate(
         updated = update_readme(Path("README.md"), runs, report)
         message = "README.md updated." if updated else "No EVAL-RESULTS markers in README.md."
         console.print(Text(message, style="green" if updated else WARNING_STYLE))
+
+
+@app.command()
+def screenshots(
+    out_dir: Annotated[
+        Path, typer.Option("--out-dir", help="Folder for the SVG files.")
+    ] = DEFAULT_SCREENSHOT_DIR,
+    delay: Annotated[
+        float,
+        typer.Option("--delay", min=0, help="Seconds between prompts (free tier rate limit)."),
+    ] = 4.0,
+    update_readme_block: Annotated[
+        bool, typer.Option("--update-readme", help="Show the screenshots in README.md.")
+    ] = False,
+) -> None:
+    """Run the sample prompts with the real models and save each trace as an SVG screenshot."""
+    session = _start_session(trace=True, verbose=False, rtl_fix=False)
+    console.width = SCREENSHOT_WIDTH
+    console.print(
+        Text(
+            f"Recording {len(SCREENSHOT_EXAMPLES)} real runs (about 9 API calls).",
+            style=MUTED_STYLE,
+        )
+    )
+    saved: list[tuple[str, Path]] = []
+    clean = True
+    for position, (name, caption, prompt) in enumerate(SCREENSHOT_EXAMPLES):
+        if position and delay > 0:
+            time.sleep(delay)
+        console.record = True
+        _print_command(prompt)
+        finished = _run_safely(session, prompt) is not None
+        path = out_dir / f"{name}.svg"
+        _save_svg(path, title=caption)
+        console.record = False
+        failed_calls = any(not call.ok for call in session.renderer.calls)
+        clean = clean and finished and not failed_calls
+        saved.append((caption, path))
+        note = "  (some model calls failed; consider re-running)" if failed_calls else ""
+        console.print(Text(f"saved {path}{note}", style=WARNING_STYLE if note else "green"))
+
+    if not update_readme_block:
+        return
+    if not clean:
+        console.print(Text("README not updated because some runs failed.", style=WARNING_STYLE))
+        return
+    body = "\n\n".join(
+        f"**{caption}**\n\n![{caption}]({path.as_posix()})" for caption, path in saved
+    )
+    updated = replace_block(Path("README.md"), "SCREENSHOTS", body)
+    message = "README.md updated." if updated else "No SCREENSHOTS markers in README.md."
+    console.print(Text(message, style="green" if updated else WARNING_STYLE))
 
 
 def main() -> None:
