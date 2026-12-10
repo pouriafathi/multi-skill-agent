@@ -35,6 +35,7 @@ from skill_agent.cli.render import (
     TraceRenderer,
     make_rtl_display,
 )
+from skill_agent.cli.screenshot import save_svg
 from skill_agent.cli.theme import ERROR_STYLE, MUTED_STYLE, WARNING_STYLE
 from skill_agent.config import MissingApiKeyError, Settings, get_settings
 from skill_agent.evaluation.dataset import describe_expected, describe_plan, load_dataset
@@ -237,8 +238,7 @@ def _print_command(prompt: str) -> None:
 
 def _save_svg(path: Path, title: str) -> None:
     """Write everything recorded since recording started as an SVG 'screenshot'."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    console.save_svg(str(path), title=title)
+    save_svg(console, path, title)
 
 
 # --- Commands ------------------------------------------------------------------------------
