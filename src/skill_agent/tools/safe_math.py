@@ -247,9 +247,9 @@ def parse_number(text: str) -> Number:
 
 
 def pretty_expression(expression: str) -> str:
-    """Display form of an expression: ^ for powers, × and ÷ for multiply and divide."""
+    """Display form of an expression: ^ for powers, × ÷ for multiply/divide, √ for sqrt."""
     text = normalize_expression(expression).replace("**", "^")
-    text = text.replace("*", "×")
+    text = text.replace("*", "×").replace("sqrt(", "√(")
     return re.sub(r"(?<!/)/(?!/)", "÷", text)
 
 

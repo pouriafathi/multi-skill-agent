@@ -148,6 +148,7 @@ class TestFormattingAndTool:
         assert pretty_expression("0.25*380000 + 2**3 - 9/3 + 7//2") == (
             "0.25×380000 + 2^3 - 9÷3 + 7//2"
         )
+        assert pretty_expression("sqrt(144) + 2**5") == "√(144) + 2^5"
 
     def test_tool_schema_and_result(self):
         assert calculate.name == "calculate"
